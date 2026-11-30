@@ -21,6 +21,7 @@ from effectful.handlers.llm.harness.durability.retrying import TenacityRetryer
 from effectful.handlers.llm.harness.durability.transaction import (
     CompactionScope,
     HistoryBuilder,
+    compact_,
     transaction,
 )
 from effectful.handlers.llm.harness.execution.builtin import BuiltinExecutor
@@ -2010,6 +2011,39 @@ def test_compact_conversation_drops_prior_calls():
     assert "QUESTION-ONE" not in json.dumps(history[1:])  # the first call is gone
     assert "QUESTION-TWO" in _text_of(history[1])
     assert "note" in _text_of(history[3])
+
+
+def test_a_compact_handler_decides_what_a_requested_compaction_does():
+    """Compaction is an operation, so a handler sees each compaction a call
+    requests and decides what it does; one that declines a ``"conversation"``
+    compaction leaves the same conversation as a call that asked for
+    ``"none"``."""
+
+    def converse(scope: CompactionScope) -> list[tuple[str, str]]:
+        mock = MockCompletionHandler(
+            [
+                make_text_response("first"),
+                _compact_call("print('note')", compact=scope),
+                make_text_response("second"),
+            ]
+        )
+        agent = _Keeper()
+        with _compaction_stack(mock):
+            assert agent.step("QUESTION-ONE") == "first"
+            assert agent.step("QUESTION-TWO") == "second"
+        return [(m["role"], _text_of(m)) for m in agent.__history__]
+
+    requested: list[CompactionScope] = []
+
+    def decline(history, tool_call_id, scope):
+        requested.append(scope)
+
+    with handler({compact_: decline}):
+        declined = converse(CompactionScope.CONVERSATION)
+
+    assert requested == [CompactionScope.CONVERSATION]
+    assert declined == converse(CompactionScope.NONE)
+    assert any("QUESTION-ONE" in text for _, text in declined[1:])
 
 
 def test_clear_alongside_a_sibling_tool_call():

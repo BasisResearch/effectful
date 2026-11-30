@@ -261,12 +261,18 @@ class CompactionScope(enum.StrEnum):
     CONVERSATION = "conversation"
 
 
+@Operation.define
 def compact_(
     history: collections.abc.MutableSequence[Message],
     tool_call_id: ToolCallID,
     scope: CompactionScope,
 ) -> None:
     """Compact a history in-place, keeping the request and the asking round.
+
+    This is the operation every compacting tool call performs once its call
+    succeeds, so a handler decides what a requested compaction does: keep the
+    history whole, record the request, or compact by its own rule. The rule
+    below is the default.
 
     `tool_call_id` identifies the call that asked, and so the round to keep: the
     assistant message advertising it, and everything after (which is exactly the
