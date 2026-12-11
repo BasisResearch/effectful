@@ -267,7 +267,11 @@ def call_assistant[T](
     result = None
     if not tool_calls:
         serialized_result = message.get("content") or message.get("reasoning_content")
-        assert isinstance(serialized_result, str)
+        if not isinstance(serialized_result, str):
+            raise ResultDecodingError(
+                ValueError("Model returned an empty response."),
+                raw_message=raw_message,
+            )
         try:
             # A text answer is the model's own prose, and anything else is JSON
             # shaped like the response format. Both are boxed and validated
